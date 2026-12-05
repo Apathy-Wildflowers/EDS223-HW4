@@ -1,9 +1,18 @@
+---
+title: "EDS 223 Homework Assignment 4"
+subtitle: "Houston Blackouts from 2021 Winter Storms"
+author: "Liam Sarmiento"
+date: 2026-22-11
+format: pdf
+toc: true
+---
 
-
-```{r}
-install.packages("rpart")
-install.packages("rpart.plot")
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
 ```
+
+# Background
+In 2021, Houston, Texas experienced a series of winter storms, the intensity of which was influenced by climate change, and most likely was the cause of many blackouts of the area in that time. This analysis will use infrared sattelite data and distance to highways to identify which homes were most likely affected by these winter storms to blackout.
 
 Load Packages
 ```{r}
@@ -16,6 +25,7 @@ library(rpart.plot) # plotting for rpart
 library(tmap) # map making
 library(stars)
 library(kableExtra)
+library(glue)
 ```
 
 Create Night Light Change raster
@@ -32,6 +42,7 @@ NightLights2021_02_07 <- st_mosaic(NightLights2021_02_07_Tile5, NightLights2021_
 
 NightLights2021_02_16 <- st_mosaic(NightLights2021_02_16_Tile5, NightLights2021_02_16_Tile6)
 ```
+
 
 Boundingbox wrangling for 02_16 and 02_07
 
@@ -98,7 +109,7 @@ tm_shape(combined_mask)+
 Reclassify night light change raster to binary
 ```{r}
 # Find change in night lights from the 16th to the 7th
-NightLightChange <- rast(NightLights2021_02_16) - rast(NightLights2021_02_07)
+NightLightChange <- rast(NightLights2021_02_07) - rast(NightLights2021_02_16)
 
 #Reclassification matrix using 200 threshold
 reclass_matrix <- matrix(c(-Inf, 200, NA,
@@ -119,7 +130,7 @@ NightLightReclass <- st_make_valid(NightLightReclass)
 houston_lights <- st_crop(NightLightReclass, bbox)
 
 # Reproject to CRS 3083
-houston_lights <- st_transform(houston_lights, crs = 'EPSG:3083')
+houston_lights <- st_transform(houston_lights, crs = 3083)
 ```
 
 Identify areas within 200m of all highways
@@ -134,6 +145,11 @@ OR type IN ('residential', 'apartments', 'house', 'static_caravan', 'detached')"
 # Read in roads data
 roads <- sf::st_read(here::here(
   "data", "gis_osm_roads_free_1.gpkg"), query = "SELECT * FROM gis_osm_roads_free_1 WHERE fclass='motorway'")
+
+# Transform into CRS 3083
+roads <- st_transform(roads, crs = 3083)
+
+buildings <- st_transform(buildings, crs = 3083)
 ```
 
 Create 200m buffer around roads
@@ -142,12 +158,12 @@ Create 200m buffer around roads
 roads <- st_transform(roads, crs = 3083)
 
 #Create 200 m buffer around roads
-roads_buffer_200m = st_union(st_buffer(roads, dist = 200))
+roads_buffer_200m <- st_union(st_buffer(roads, dist = 200))
 
 non_hw_lights <- st_difference(houston_lights, roads_buffer_200m)
 ```
 
-# Identify homes impacted by blacklouts
+# Identify homes impacted by blackouts
 ```{r}
 # Project buildings to standard 3083 CRS
 buildings <- st_transform(buildings, crs = 3083)
@@ -156,6 +172,7 @@ buildings <- st_transform(buildings, crs = 3083)
 blackout_homes <- st_intersection(buildings, non_hw_lights)
 ```
 
+# Find number of homes impacted by blackouts
 ```{r}
 #Filter homes to blackout homes
 homes_in_blackout <- buildings |> 
@@ -163,7 +180,12 @@ homes_in_blackout <- buildings |>
 
 #Number of homes affected by blackout
 n_homes_blackout <- nrow(homes_in_blackout)
+
+glue("Number of homes likely impacted by blackouts: {n_homes_blackout}")
 ```
+
+In our analysis based on change in light intensity and distance to roads, an estimated 157,408 homes expierienced blackouts from the 2021 winter storms.
+
 
 # Map of homes likely affected by blackouts
 ```{r}
